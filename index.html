@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel Editor IPTV Pro</title>
+    <style>
+        :root { --bg: #0a0a0a; --surface: #141414; --border: #2d2d2d; --text: #ffffff; --text-muted: #cccccc; --accent: #facc15; --input-bg: #050505; --success: #22c55e; }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: system-ui, sans-serif; background-color: var(--bg); color: var(--text); height: 100vh; display: flex; overflow: hidden; }
+        #login-screen { position: fixed; inset: 0; background: var(--bg); display: flex; justify-content: center; align-items: center; z-index: 100; }
+        .login-box { background: var(--surface); border: 1px solid var(--border); padding: 40px; border-radius: 12px; width: 400px; text-align: center; }
+        .login-group { margin-bottom: 15px; text-align: left; }
+        .login-group input { width: 100%; padding: 10px; background: var(--input-bg); border: 1px solid var(--border); color: white; border-radius: 4px; }
+        .btn-login { width: 100%; padding: 12px; background: var(--accent); border: none; font-weight: bold; cursor: pointer; border-radius: 4px; color: #000; }
+        
+        #app-container { display: flex; width: 100%; height: 100vh; }
+        #sidebar { width: 300px; background: var(--surface); border-right: 1px solid var(--border); overflow-y: auto; }
+        
+        #file-list li { display: flex; align-items: center; padding: 15px; border-bottom: 1px solid var(--border); color: var(--text-muted); cursor: pointer; transition: background 0.2s ease; }
+        #file-list li:hover { background: #1a1a1a; }
+        #file-list li .file-name { flex-grow: 1; }
+        #file-list li.active .file-name { color: var(--accent); font-weight: bold; }
+
+        #main-content { flex-grow: 1; display: flex; flex-direction: column; }
+        #toolbar { padding: 15px; background: var(--surface); display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); }
+        
+        #file-title { color: #ffffff; transition: color 0.3s ease; font-weight: normal; }
+        #file-title.title-active { color: var(--success) !important; font-weight: bold; }
+        
+        #save-btn { padding: 10px 20px; background: var(--accent); color: #000; border: none; font-weight: bold; cursor: pointer; border-radius: 4px; transition: background 0.3s ease; }
+        #save-btn.saving { background: var(--success) !important; color: white; }
+
+        #workspace { display: flex; flex-grow: 1; }
+        #param-panel { width: 400px; padding: 20px; border-right: 1px solid var(--border); }
+        .input-group { margin-bottom: 15px; }
+        .input-group input, .input-group textarea { width: 100%; padding: 8px; background: var(--input-bg); border: 1px solid var(--border); color: white; }
+        #editor { flex-grow: 1; background: #050505; color: #fff; padding: 20px; font-family: monospace; border: none; resize: none; }
+        .hidden { display: none !important; }
+
+        .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .btn-clear { background: #dc2626; color: white; border: none; padding: 5px 10px; font-size: 12px; font-weight: bold; cursor: pointer; border-radius: 4px; transition: background 0.2s; }
+        .btn-clear:hover { background: #b91c1c; }
+
+        #custom-alert { position: fixed; inset: 0; background: rgba(0,0,0,0.85); display: flex; justify-content: center; align-items: center; z-index: 200; opacity: 0; pointer-events: none; transition: opacity 0.2s ease; }
+        #custom-alert.show { opacity: 1; pointer-events: all; }
+        .alert-box { background: var(--surface); border: 1px solid var(--border); padding: 25px; border-radius: 8px; width: 350px; text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
+        .alert-message { margin-bottom: 20px; font-size: 14px; line-height: 1.5; color: var(--text-muted); }
+        .btn-alert-ok { background: var(--accent); color: #000; border: none; padding: 8px 25px; font-weight: bold; border-radius: 4px; cursor: pointer; }
+
+        @media (max-width: 768px) {
+            body { overflow: auto; height: auto; }
+            #app-container { flex-direction: column; height: auto; }
+            #workspace { flex-direction: column; }
+            #param-panel { order: 1; width: 100%; border-right: none; border-bottom: 1px solid var(--border); }
+            #sidebar { order: 2; width: 100%; border-right: none; border-bottom: 1px solid var(--border); max-height: 250px; }
+            #main-content { order: 3; width: 100%; }
+            #toolbar { flex-direction: column; gap: 10px; align-items: flex-start; }
+            #toolbar div { width: 100%; justify-content: space-between; }
+            #editor { width: 100%; height: 400px; }
+            .login-box { width: 90%; padding: 20px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="custom-alert">
+        <div class="alert-box">
+            <div class="alert-message" id="alert-text">Mensagem</div>
+            <button class="btn-alert-ok" onclick="closeAlert()">OK</button>
+        </div>
+    </div>
+
+    <div id="login-screen">
+        <div class="login-box">
+            <h2>Área Restrita</h2>
+            <div class="login-group"><label>Usuário</label><input type="text" id="login-user"></div>
+            <div class="login-group"><label>Senha</label><input type="password" id="login-pass"></div>
+            <button class="btn-login" onclick="handleLogin()">Entrar</button>
+        </div>
+    </div>
+
+    <div id="app-container" class="hidden">
+        <div id="sidebar">
+            <div style="padding: 15px; color: var(--accent); font-weight: bold;">Listas IPTV</div>
+            <ul id="file-list"></ul>
+        </div>
+        
+        <div id="main-content">
+            <div id="toolbar">
+                <span id="file-title">Selecione um arquivo</span>
+                <div style="display: flex; align-items: center;">
+                    <button id="save-btn" onclick="saveFile()">Salvar Lista</button>
+                </div>
+            </div>
+            <div id="workspace">
+                <div id="param-panel">
+                    <div class="panel-header">
+                        <h3>Editor de Canais</h3>
+                        <button class="btn-clear" onclick="clearInputs()">Limpar Campos</button>
+                    </div>
+                    
+                    <div class="input-group">
+                        <label>Pesquisar Canal</label>
+                        <div style="display: flex; gap: 5px;">
+                            <input type="text" id="search-channel" placeholder="Nome do canal...">
+                            <button onclick="searchChannel()" style="background: var(--border); border: none; color: white; padding: 0 10px; cursor: pointer;">🔍</button>
+                        </div>
+                    </div>
+
+                    <div class="input-group"><label>Logo</label><input type="text" id="param-logo"></div>
+                    <div class="input-group">
+                        <label>Grupo</label>
+                        <input list="grupos-sugestoes" id="param-group" placeholder="Selecione ou digite...">
+                        <datalist id="grupos-sugestoes">
+                            <option value="Telecine"><option value="Prime Video"><option value="Netflix"><option value="HBO">
+                            <option value="Globoplay"><option value="Disney +"><option value="Filmes Kids"><option value="Paramount"><option value="Filmes Regionais"><option value="Documentários">
+                            <option value="Victor Santos"><option value="Documentários Tec"><option value="Pagamento">
+                            <option value="Cameras se Segugranca"><option value="Canais de Musica"><option value="Novelas Brasileiras">
+                            <option value="Series"><option value="Novelas Turcas"><option value="Canais +18"><option value="FILMES +18"><option value="x-victor"></option>
+                        </datalist>
+                    </div>
+                    <div class="input-group"><label>Nome</label><input type="text" id="param-name"></div>
+                    <div class="input-group"><label>URL</label><textarea id="param-url" rows="2"></textarea></div>
+                    <button class="btn-login" onclick="addNewChannel()">Adicionar Canal</button>
+                </div>
+                <textarea id="editor"></textarea>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = "https://script.google.com/macros/s/AKfycbwI8WVmMSR8wUpi0cSVPxZ-jE6_S4SQbSEAtnz5DMqUXQfPAypFfz3IaCCLudBl6AtHBQ/exec";
+        let selectedFileId = "";
+        let allFiles = [];
+        let lastSearchedChannelUrl = ""; 
+
+        function showAlert(text) {
+            document.getElementById('alert-text').innerText = text;
+            document.getElementById('custom-alert').classList.add('show');
+        }
+
+        function closeAlert() {
+            document.getElementById('custom-alert').classList.remove('show');
+        }
+
+        function handleLogin() {
+            if (document.getElementById('login-user').value === "tortoronga" && document.getElementById('login-pass').value === "@31122084Vs") {
+                document.getElementById('login-screen').classList.add('hidden');
+                document.getElementById('app-container').classList.remove('hidden');
+                fetchFiles();
+            } else { showAlert("Erro de login"); }
+        }
+
+        async function fetchFiles() {
+            try {
+                const response = await fetch(`${API_URL}?action=list`);
+                const data = await response.json();
+                
+                if (data.error) {
+                    showAlert("Erro no Servidor: " + data.error);
+                    return;
+                }
+
+                if (!Array.isArray(data)) {
+                    showAlert("O Google Script não retornou uma lista válida. Verifique a publicação.");
+                    return;
+                }
+
+                allFiles = data;
+                const list = document.getElementById('file-list');
+                list.innerHTML = ""; 
+                
+                const txtFiles = allFiles.filter(f => f.name && f.name.toLowerCase().endsWith('.txt'));
+                
+                txtFiles.forEach(f => {
+                    const li = document.createElement('li');
+                    const nameSpan = document.createElement('span');
+                    nameSpan.className = "file-name";
+                    nameSpan.innerText = f.name;
+                    
+                    li.onclick = () => loadFileContent(f.id, f.name, li);
+
+                    li.appendChild(nameSpan);
+                    list.appendChild(li);
+                });
+
+                if (txtFiles.length === 0) {
+                    showAlert("Atenção: Nenhum arquivo '.txt' foi encontrado dentro da pasta configurada.");
+                }
+
+            } catch (error) {
+                console.error(error);
+                showAlert("Erro ao conectar com o servidor. Garanta que a implantação está para 'Qualquer pessoa'.");
+            }
+        }
+
+        async function loadFileContent(id, name, element) {
+            selectedFileId = id;
+            document.querySelectorAll('#file-list li').forEach(el => el.classList.remove('active'));
+            element.classList.add('active');
+            
+            const fileTitle = document.getElementById('file-title');
+            fileTitle.innerText = name;
+            fileTitle.classList.add('title-active');
+
+            try {
+                const resp = await fetch(`${API_URL}?action=read&id=${id}`);
+                let content = await resp.text();
+                
+                // Encontra a primeira ocorrência de #EXTM3U e corta tudo o que estiver antes dela
+                const indexM3U = content.indexOf("#EXTM3U");
+                if (indexM3U !== -1) {
+                    content = content.substring(indexM3U);
+                }
+                
+                document.getElementById('editor').value = content;
+                lastSearchedChannelUrl = ""; 
+            } catch (err) {
+                showAlert("Erro ao abrir conteúdo do arquivo.");
+            }
+        }
+
+        function searchChannel() {
+            const editor = document.getElementById('editor');
+            const searchTerm = document.getElementById('search-channel').value.trim();
+            if (!searchTerm) return;
+
+            const content = editor.value;
+            const regex = new RegExp(`(#EXTINF:[^\\n]*${searchTerm}[^\\n]*)\\n([^\\n]+)`, 'i');
+            const match = content.match(regex);
+
+            if (match) {
+                const extinfLine = match[1]; 
+                const channelUrl = match[2]; 
+
+                const logoMatch = extinfLine.match(/tvg-logo="([^"]*)"/);
+                const groupMatch = extinfLine.match(/group-title="([^"]*)"/);
+                const nameMatch = extinfLine.match(/,([^,]*)$/);
+
+                document.getElementById('param-logo').value = logoMatch ? logoMatch[1] : "";
+                document.getElementById('param-group').value = groupMatch ? groupMatch[1] : "";
+                document.getElementById('param-name').value = nameMatch ? nameMatch[1].trim() : "";
+                document.getElementById('param-url').value = channelUrl ? channelUrl.trim() : "";
+                
+                lastSearchedChannelUrl = channelUrl.trim(); 
+
+                const index = content.indexOf(extinfLine);
+                editor.focus();
+                editor.setSelectionRange(index, index + extinfLine.length);
+                const linesBefore = content.substring(0, index).split('\n').length;
+                editor.scrollTop = (linesBefore * 20) - 100;
+
+            } else { 
+                showAlert("Canal não encontrado no texto da lista!"); 
+            }
+        }
+
+        function addNewChannel() {
+            const editor = document.getElementById('editor');
+            const logoInput = document.getElementById('param-logo');
+            const groupInput = document.getElementById('param-group').value.trim();
+            const nameInput = document.getElementById('param-name').value.trim();
+            const urlInput = document.getElementById('param-url').value.trim();
+
+            if (!groupInput || !nameInput || !urlInput) {
+                showAlert("Por favor, preencha Grupo, Nome e URL.");
+                return;
+            }
+
+            let content = editor.value;
+            
+            if (lastSearchedChannelUrl && content.includes(lastSearchedChannelUrl)) {
+                const regex = new RegExp(`(#EXTINF:[^\\n]*)\\n(${lastSearchedChannelUrl.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')})`, 'i');
+                const novoBloco = `#EXTINF:-1 tvg-logo="${logoInput.value}" group-title="${groupInput}" fire-spaced="true",${nameInput}\n${urlInput}`;
+                editor.value = content.replace(regex, novoBloco);
+                showAlert(`Canal editado com sucesso na lista atual! Clique em "Salvar Lista".`);
+                return;
+            }
+
+            const newChannelBlock = `\n#EXTINF:-1 tvg-logo="${logoInput.value}" group-title="${groupInput}",${nameInput}\n${urlInput}\n`;
+
+            let lines = content.split('\n');
+            const searchPattern = `group-title="${groupInput}"`;
+            
+            let firstIndexFound = lines.findIndex(line => line.includes(searchPattern));
+
+            if (firstIndexFound !== -1) {
+                lines.splice(firstIndexFound, 0, newChannelBlock);
+            } else {
+                const headerIndex = lines.findIndex(l => l.startsWith('#EXTM3U'));
+                const insertAt = headerIndex !== -1 ? headerIndex + 1 : lines.length;
+                
+                const newCategoryBlock = `\n#EXTINF:-1 tvg-logo="" group-title="${groupInput}",Nova Categoria\nNova Categoria\n${newChannelBlock}`;
+                lines.splice(insertAt, 0, newCategoryBlock);
+            }
+
+            let finalText = lines.join('\n').replace(/\n{3,}/g, '\n\n');
+            editor.value = finalText;
+            
+            showAlert(`Canal adicionado ao topo do grupo "${groupInput}"! Clique em "Salvar Lista".`);
+        }
+
+        function clearInputs() {
+            document.getElementById('search-channel').value = "";
+            document.getElementById('param-logo').value = "";
+            document.getElementById('param-group').value = "";
+            document.getElementById('param-name').value = "";
+            document.getElementById('param-url').value = "";
+            lastSearchedChannelUrl = "";
+        }
+
+        async function saveFile() {
+            const content = document.getElementById('editor').value;
+            const saveBtn = document.getElementById('save-btn');
+            const fileTitle = document.getElementById('file-title');
+
+            if (!selectedFileId) return showAlert("Selecione um arquivo antes de salvar!");
+
+            saveBtn.classList.add('saving');
+            saveBtn.innerText = "Salvando...";
+
+            try {
+                await fetch(API_URL, {
+                    method: 'POST', 
+                    mode: 'no-cors', 
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id: selectedFileId, content: content })
+                });
+                
+                fileTitle.classList.remove('title-active');
+                showAlert('Lista atual salva com sucesso!');
+            } catch (error) {
+                showAlert('Erro ao salvar o arquivo.');
+            } finally {
+                saveBtn.classList.remove('saving');
+                saveBtn.innerText = "Salvar Lista";
+            }
+        }
+    </script>
+</body>
+</html>
